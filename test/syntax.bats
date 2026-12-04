@@ -22,6 +22,16 @@ REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   find "$REPO_ROOT/nvim" -name "*.lua" -print0 | xargs -0 "$luac" -p
 }
 
+@test "yazi init.lua has valid syntax" {
+  # Separate from the nvim sweep above because yazi's config is a different
+  # package. wezterm.lua is not here: test/wezterm.bats validates it properly
+  # by loading it with wezterm itself, which checks keys as well as syntax.
+  luac=$(command -v luac 2>/dev/null || command -v luac5.4 2>/dev/null || command -v luac5.3 2>/dev/null || echo "")
+  [ -n "$luac" ] || skip "luac not installed"
+  [ -f "$REPO_ROOT/yazi/.config/yazi/init.lua" ] || skip "no yazi init.lua"
+  "$luac" -p "$REPO_ROOT/yazi/.config/yazi/init.lua"
+}
+
 # ── TOML ───────────────────────────────────────────────────────────────────
 
 @test "starship.toml has valid TOML syntax" {

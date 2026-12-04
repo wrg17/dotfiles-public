@@ -255,6 +255,41 @@ install_eza() {
   return 0
 }
 
+# ── yazi plugins ─────────────────────────────────────────────────────────────
+
+# yazi.toml's prepend_fetchers references the `git` plugin, and package.toml
+# pins four of them, but nothing ever installed any: ~/.config/yazi/plugins did
+# not exist on any machine, so that fetcher pointed at a plugin that was not
+# there. Same shape as the font — declared in config, installed by nothing.
+#
+# Needs the yazi package stowed, because `ya` reads package.toml from
+# $XDG_CONFIG_HOME/yazi. That is why the README runs `make stow` before
+# `make tools`; if it has not been, this skips rather than failing.
+#
+# Not guarded on the plugins directory already existing: `ya pkg install` is
+# the command that makes reality match package.toml, so a plugin added to the
+# manifest has to be picked up on the next run. It re-fetches what is already
+# there, which is wasted work but never wrong.
+install_yazi_plugins() {
+  if ! command -v ya >/dev/null 2>&1; then
+    log "ya not on PATH — skipping yazi plugins"; return 0
+  fi
+
+  local manifest="${XDG_CONFIG_HOME:-$HOME/.config}/yazi/package.toml"
+  if [[ ! -f "$manifest" ]]; then
+    log "no yazi package.toml at $manifest — stow the yazi package first; skipping"
+    return 0
+  fi
+
+  log "Installing yazi plugins"
+  # These land in ~/.config/yazi/plugins, which is a stow symlink into this
+  # repo. .gitignore already covers that path, so they are not committed.
+  if ! ya pkg install; then
+    log "yazi plugin install failed — skipping (yazi runs without them)"
+  fi
+  return 0
+}
+
 # ── FiraCode Nerd Font ───────────────────────────────────────────────────────
 
 # wezterm.lua asks for "FiraCode Nerd Font Mono", and the starship prompt draws
@@ -374,6 +409,7 @@ install_bat
 install_fd
 install_eza
 install_nerd_font
+install_yazi_plugins
 install_tpm
 install_docker_plugins
 
