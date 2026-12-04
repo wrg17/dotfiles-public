@@ -1,60 +1,32 @@
-.PHONY: install-mac install-linux update upgrade publish test test-linux doctor init install-hooks
+## Everything this repo can do to a machine.
+#
+# Symlink the configs, fetch the binaries they expect, run the tests. No target
+# here needs sudo or writes outside $HOME. The platform bootstrap that sets up
+# a whole machine is host-specific and lives in a separate private repo.
 
-init: install-hooks
+.PHONY: stow unstow tools test
 
-install-hooks:
-	git config core.hooksPath .githooks
+PACKAGES = nvim sheldon starship tmux wezterm yazi zsh
 
-install-mac:
-	./bootstrap/macos.sh
-	stow $$(ls -d */ | grep -Ev '^(bootstrap|test|linux|backup)/' | tr -d '/')
-	./bootstrap/link-jetbrains.sh
-	launchctl load ~/Library/LaunchAgents/com.dotfiles.doctor.plist 2>/dev/null || true
+# Symlink every package into $HOME. Fully reversible with `make unstow`.
+stow:
+	stow $(PACKAGES)
 
-install-linux:
-	./bootstrap/linux.sh
-	stow $$(ls -d */ | grep -Ev '^(bootstrap|test|macos)/' | tr -d '/')
-	./bootstrap/link-jetbrains.sh
-	./bootstrap/install-units.sh
+unstow:
+	stow -D $(PACKAGES)
 
-update:
-	git pull && stow -R $$(ls -d */ | grep -Ev '^(bootstrap|test)/' | tr -d '/')
-	./bootstrap/install-units.sh
-
-upgrade:
-	git pull
-	@if [ "$$(uname)" = "Darwin" ]; then \
-		if bootstrap/brew-bottles.sh; then \
-			brew bundle --file=bootstrap/Brewfile; \
-		else \
-			echo "==> skipping brew bundle: no Homebrew bottles for this macOS."; \
-			echo "    Installing a *missing* formula is as expensive as upgrading one"; \
-			echo "    here — both compile the whole dependency tree. Anything still"; \
-			echo "    listed below is yours to handle deliberately:"; \
-			brew bundle check --file=bootstrap/Brewfile --verbose 2>/dev/null \
-				| grep -E '^(→|Formula)' || true; \
-		fi; \
-	else \
-		sudo apt-get update -qq && grep -vE '^\s*(#|$$)' bootstrap/apt-pkgs | xargs sudo apt-get install -y --no-install-recommends; \
-	fi
-	bootstrap/install-tools.sh
-	bootstrap/install-langs.sh
-	stow -R $$(ls -d */ | grep -Ev '^(bootstrap|test)/' | tr -d '/')
-	bootstrap/install-units.sh
-
-publish:
-	@bash publish.sh
+# Fetch the CLI tools the configs expect (nvim, yazi, starship, sheldon,
+# zoxide, direnv, bat, fd, eza, tpm, nvm, rustup) as prebuilt binaries under
+# ~/.local. No package manager, nothing outside $HOME, no sudo.
+#
+# zsh, tmux, stow, git and curl are NOT handled here -- they have to come from
+# the OS package manager, because they must be findable before the shell
+# environment loads. See the README.
+tools:
+	./bootstrap/install-tools.sh
 
 test:
 	@command -v bats       >/dev/null || { echo "bats not found - brew install bats-core"; exit 1; }
-	@command -v shellcheck >/dev/null || { echo "shellcheck not found - brew install shellcheck"; exit 1; }
 	@command -v actionlint >/dev/null || { echo "actionlint not found - brew install actionlint"; exit 1; }
-	bash test/run.sh $(filter-out test/langs.bats,$(wildcard test/*.bats))
+	bash test/run.sh $(wildcard test/*.bats)
 	actionlint
-
-doctor:
-	@bash bootstrap/doctor.sh
-
-test-linux:
-	docker build -t dotfiles-test-linux -f Dockerfile.test .
-	docker run --rm -v "$(PWD):/dotfiles" dotfiles-test-linux make test

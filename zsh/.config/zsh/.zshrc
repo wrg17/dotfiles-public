@@ -25,8 +25,20 @@ path=(
   $path
 )
 
+# Snaps export their launchers and icons under /var/lib/snapd/desktop. The XDG
+# spec appends `applications/` and `icons/` to each XDG_DATA_DIRS entry itself,
+# so the *parent* belongs here: pointing at .../desktop/applications makes the
+# lookup .../desktop/applications/applications, which hides every snap from the
+# launcher and drops its icons. Mirrors /etc/profile.d/apps-bin-path.sh, which
+# non-login zsh never sources. `-U` keeps re-sourcing idempotent.
 if [[ "$OSTYPE" == linux-gnu* ]]; then
-  export XDG_DATA_DIRS="/var/lib/snapd/desktop/applications:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+  typeset -Ua _xdg_data_dirs
+  _xdg_data_dirs=(
+    ${(s.:.)${XDG_DATA_DIRS:-/usr/local/share:/usr/share}}
+    /var/lib/snapd/desktop
+  )
+  export XDG_DATA_DIRS="${(j.:.)_xdg_data_dirs}"
+  unset _xdg_data_dirs
 fi
 
 # ----------------------------------------------------------------------------

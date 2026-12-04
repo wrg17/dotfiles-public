@@ -250,6 +250,37 @@ RCEOF
   [[ "$output" == "1" ]]
 }
 
+# ── .zshrc: XDG_DATA_DIRS (snap launchers + icons) ─────────────────────────────
+
+# XDG_DATA_DIRS is inherited, so these start from a pristine env (as a fresh
+# graphical login does) rather than trusting whatever the test runner exported.
+_zsh_fresh_xdg() {
+  env -u XDG_DATA_DIRS TMUX=t XDG_CACHE_HOME="$CACHE_DIR" zsh -c \
+    "source '$ZSHENV'; { source '$ZSHRC'; } 2>/dev/null; $*"
+}
+
+@test "zshrc: XDG_DATA_DIRS has the snap parent dir, not its applications/ subdir" {
+  [[ "$OSTYPE" == linux-gnu* ]] || skip "linux only"
+  run _zsh_fresh_xdg 'printf "%s" "$XDG_DATA_DIRS" | tr : "\n"'
+  [ "$status" -eq 0 ]
+  # The spec appends applications/ and icons/ to each entry itself. The subdir
+  # form makes that .../desktop/applications/applications, which hides every
+  # snap from the launcher and loses its icons.
+  [[ "$output" != *"/var/lib/snapd/desktop/applications"* ]]
+  while IFS= read -r dir; do
+    [[ "$dir" == "/var/lib/snapd/desktop" ]] && return 0
+  done <<< "$output"
+  return 1
+}
+
+@test "zshrc: XDG_DATA_DIRS keeps one snap entry when re-sourced" {
+  [[ "$OSTYPE" == linux-gnu* ]] || skip "linux only"
+  run _zsh_fresh_xdg "{ source '$ZSHRC'; } 2>/dev/null
+    printf '%s' \"\$XDG_DATA_DIRS\" | tr : '\n' | grep -c '^/var/lib/snapd/desktop\$'"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "1" ]]
+}
+
 # ── .zshrc: history ────────────────────────────────────────────────────────────
 
 @test "zshrc: HISTSIZE is 50000" {
