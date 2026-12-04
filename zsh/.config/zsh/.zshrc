@@ -197,7 +197,12 @@ upd() {
   fi
   if command -v brew >/dev/null 2>&1; then
     echo "==> brew"
-    if ! "${DOTFILES}/bootstrap/brew-bottles.sh" 2>/dev/null; then
+    # The bottle check is advisory and only exists in the private repo. Absent,
+    # fall through to a normal upgrade rather than skipping it: `if ! script`
+    # alone treats "script is not there" as "this macOS has no bottles", which
+    # silently turned `upd` into a no-op for brew wherever the file is missing.
+    if [[ -x "${DOTFILES}/bootstrap/brew-bottles.sh" ]] \
+       && ! "${DOTFILES}/bootstrap/brew-bottles.sh" 2>/dev/null; then
       echo "    skipped: no bottles for this macOS — 'brew upgrade' would build from source"
     else
       brew update && brew upgrade || return 1
