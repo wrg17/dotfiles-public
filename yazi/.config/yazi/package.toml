@@ -4,19 +4,24 @@ rev = "ac82af3"
 hash = "6849444b7c2df08eace83f3f86fb55a3"
 
 [[plugin.deps]]
-use = "yazi-rs/plugins:syntax-highlight"
-rev = "ac82af3"
-hash = "99aa06d3014798d86001c324468d497f"
-
-[[plugin.deps]]
 use = "yazi-rs/plugins:full-border"
 rev = "ac82af3"
 hash = "eff8ff12fa4e5f035a10d8aeeb4c258d"
 
+# Standalone repo, not a subpath of yazi-rs/plugins — which is where this used
+# to point. `ya` reported "Deploying package `starship.yazi` ... Done!" for that
+# non-existent path and wrote nothing, so the entry looked healthy while doing
+# nothing. rev and hash resolved by `ya pkg add Rolv-Apneseth/starship`.
 [[plugin.deps]]
-use = "yazi-rs/plugins:starship"
-rev = "ac82af3"
-hash = "99aa06d3014798d86001c324468d497f"
+use = "Rolv-Apneseth/starship"
+rev = "ea92cf4"
+hash = "9776f378459072b6c2875eae5addc49d"
+
+# Removed: yazi-rs/plugins:syntax-highlight. No such plugin exists in that repo
+# at any revision, and `ya` reported success for it exactly as it did for
+# starship above. The giveaway was the two sharing one hash — the hash of
+# nothing — while the real entries each have their own. Yazi highlights syntax
+# natively, so nothing is lost.
 
 [flavor]
 deps = []
