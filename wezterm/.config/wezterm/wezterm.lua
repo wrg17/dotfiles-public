@@ -8,9 +8,24 @@ local config = {
 	},
 	default_prog = { "tmux", "new-session", "-A", "-s", "main" },
 	-- Font
-	font = wezterm.font({
-		family = "FiraCode Nerd Font Mono",
-		weight = "Regular",
+	-- font_with_fallback, not font: a single missing family is a hard "unable to
+	-- load fonts" error at startup, and nothing in this repo installed FiraCode
+	-- until bootstrap/install-tools.sh did -- apt-pkgs declares no font package
+	-- and the Brewfile no cask, so every machine had it by hand or not at all.
+	--
+	-- Nerd Font variants first, for the glyphs the starship prompt draws with,
+	-- then plain Fira Code (ligatures but no glyphs).
+	--
+	-- No platform default is listed after them on purpose. WezTerm already
+	-- falls back through fontconfig, and it picks better than a hardcoded name
+	-- does: on a machine with no FiraCode it found JetBrains Mono, which has
+	-- ligatures. Naming "DejaVu Sans Mono" as the Linux default displaced that
+	-- and silently lost them — test/wezterm.bats caught it shaping `==` to a
+	-- plain glyph. Let fontconfig choose; it knows what is installed.
+	font = wezterm.font_with_fallback({
+		{ family = "FiraCode Nerd Font Mono", weight = "Regular" },
+		{ family = "FiraCode Nerd Font", weight = "Regular" },
+		{ family = "Fira Code", weight = "Regular" },
 	}),
 	font_size = 12.0,
 
