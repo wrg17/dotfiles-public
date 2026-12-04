@@ -255,6 +255,65 @@ install_eza() {
   return 0
 }
 
+# ── FiraCode Nerd Font ───────────────────────────────────────────────────────
+
+# wezterm.lua asks for "FiraCode Nerd Font Mono", and the starship prompt draws
+# with glyphs only the Nerd Font patch provides. Nothing in this repo installed
+# it: apt-pkgs declares no font package and the Brewfile no cask, so every
+# machine had it by hand or not at all — and a fresh one greeted you with
+# "unable to load fonts" from wezterm at startup.
+#
+# Installed per-user rather than system-wide, which keeps this script sudo-free
+# like everything else in it. The tar.xz asset is preferred over the .zip
+# because tar and xz are already required here and unzip is not universal.
+install_nerd_font() {
+  local font_dir
+  case "$OS" in
+    Darwin) font_dir="$HOME/Library/Fonts" ;;
+    Linux)  font_dir="$XDG_DATA_HOME/fonts" ;;
+    *) log "no font directory known for $OS — skipping"; return 0 ;;
+  esac
+
+  # Covers both the v3 naming (FiraCodeNerdFontMono-Regular.ttf) and the older
+  # hyphenated form, so a font installed by hand is not downloaded again.
+  if ls "$font_dir"/FiraCode*Nerd*.ttf >/dev/null 2>&1; then
+    log "FiraCode Nerd Font already installed — skipping"; return 0
+  fi
+
+  log "Installing FiraCode Nerd Font"
+  local tmpdir; tmpdir="$(mktemp -d)"
+
+  # Non-fatal throughout: a terminal font is not worth aborting the rest of
+  # bootstrap for, and wezterm.lua now falls back to the platform monospace.
+  if ! curl -fsSL \
+      "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/FiraCode.tar.xz" \
+      -o "$tmpdir/FiraCode.tar.xz"; then
+    log "font download failed — skipping (wezterm falls back to platform monospace)"
+    rm -rf "$tmpdir"; return 0
+  fi
+
+  mkdir -p "$tmpdir/unpacked"
+  if ! tar -xJf "$tmpdir/FiraCode.tar.xz" -C "$tmpdir/unpacked"; then
+    log "font archive could not be unpacked — skipping"
+    rm -rf "$tmpdir"; return 0
+  fi
+
+  # Only the font files. The archive also ships licences and a readme, which do
+  # not belong in a font directory.
+  mkdir -p "$font_dir"
+  find "$tmpdir/unpacked" -name '*.ttf' -exec cp {} "$font_dir/" \;
+  rm -rf "$tmpdir"
+
+  # Linux needs the cache rebuilt before applications see the new family.
+  # macOS registers it without one.
+  if [[ "$OS" == Linux ]] && command -v fc-cache >/dev/null 2>&1; then
+    fc-cache -f "$font_dir" >/dev/null 2>&1 || true
+  fi
+
+  log "FiraCode Nerd Font installed to $font_dir"
+  return 0
+}
+
 # ── TPM (tmux plugin manager) ────────────────────────────────────────────────
 
 install_tpm() {
@@ -314,6 +373,7 @@ install_direnv
 install_bat
 install_fd
 install_eza
+install_nerd_font
 install_tpm
 install_docker_plugins
 

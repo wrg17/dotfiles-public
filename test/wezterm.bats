@@ -16,8 +16,16 @@ WEZTERM_CFG="$REPO_ROOT/wezterm/.config/wezterm/wezterm.lua"
 
 @test "wezterm: configured font resolves with the expected family" {
   command -v wezterm >/dev/null || skip "wezterm not installed"
+  fc-list 2>/dev/null | grep -qi 'FiraCode Nerd Font' \
+    || skip "FiraCode Nerd Font not installed — run bootstrap/install-tools.sh"
   run wezterm --config-file "$WEZTERM_CFG" ls-fonts --text "X"
   [ "$status" -eq 0 ]
+  # The family has to appear as a *resolved* font, not merely inside WezTerm's
+  # "Unable to load a font specified by your font=..." warning, which quotes the
+  # requested family straight back. This assertion was a bare substring match,
+  # so it passed on that warning and reported the font as resolving on a machine
+  # where it was not installed at all.
+  [[ "$output" != *"Unable to load a font"* ]]
   [[ "$output" == *"FiraCode Nerd Font Mono"* ]]
 }
 
