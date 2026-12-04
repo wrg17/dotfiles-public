@@ -95,8 +95,43 @@ install_sheldon() {
     log "sheldon already installed — skipping"; return
   fi
   log "Installing sheldon"
-  curl --proto '=https' -fLsS https://rossmacarthur.github.io/install/crate.sh \
-    | bash -s -- --repo rossmacarthur/sheldon --to "$BIN_DIR"
+
+  # Upstream's installer resolves a prebuilt binary for the host target, and
+  # upstream does not publish one for every platform: 0.8.6 ships
+  # aarch64-apple-darwin but no x86_64-apple-darwin, so an Intel Mac fails with
+  #
+  #   error: target x86_64-apple-darwin is not available for download
+  #
+  # Previously that aborted the whole script — sheldon is sixth of thirteen
+  # installers, so zoxide, direnv, bat, fd, eza, tpm and the docker plugins
+  # never ran. Exactly the failure install_eza documents below; it had not been
+  # applied here. This path is now non-fatal to the end.
+  #
+  # The fallback builds the crate rather than hardcoding which targets exist,
+  # so it keeps working as upstream adds and drops them. install_rustup runs
+  # immediately before this, so cargo is already here.
+  if curl --proto '=https' -fLsS https://rossmacarthur.github.io/install/crate.sh \
+       | bash -s -- --repo rossmacarthur/sheldon --to "$BIN_DIR"; then
+    return 0
+  fi
+
+  log "no prebuilt sheldon for this platform — building the crate"
+  local cargo="${CARGO_HOME}/bin/cargo"
+  [[ -x "$cargo" ]] || cargo="$(command -v cargo 2>/dev/null || true)"
+  if [[ -z "$cargo" || ! -x "$cargo" ]]; then
+    log "sheldon needs cargo on this platform — skipping (zsh plugins will not load)"
+    return 0
+  fi
+
+  # --root keeps it in ~/.local/bin with everything else this script installs,
+  # rather than $CARGO_HOME/bin. --locked uses sheldon's own Cargo.lock.
+  # Needs rustc >= 1.90 (sheldon's rust-version); an older toolchain fails the
+  # build rather than producing something broken, which the message covers.
+  if ! "$cargo" install sheldon --locked --root "$INSTALL_DIR"; then
+    log "sheldon failed to build — skipping (zsh plugins will not load)"
+    log "  try: brew install sheldon   (or rustup update, then re-run)"
+  fi
+  return 0
 }
 
 # ── zoxide / direnv (shell integrations) ─────────────────────────────────────
