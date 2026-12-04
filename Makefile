@@ -4,9 +4,15 @@
 # here needs sudo or writes outside $HOME. The platform bootstrap that sets up
 # a whole machine is host-specific and lives in a separate private repo.
 
-.PHONY: stow unstow tools test
+.PHONY: prereqs stow unstow tools test
 
 PACKAGES = nvim sheldon starship tmux wezterm yazi zsh
+
+# Install zsh, tmux, stow, git and curl -- the only things these configs cannot
+# bootstrap without. The one target here that needs sudo, for the package
+# install itself; it adds no repositories and changes no system settings.
+prereqs:
+	./bootstrap/prereqs.sh
 
 # Symlink every package into $HOME. Fully reversible with `make unstow`.
 stow:

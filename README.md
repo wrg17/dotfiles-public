@@ -16,25 +16,55 @@ Personal configuration managed with [GNU Stow](https://www.gnu.org/software/stow
 
 ## Install
 
-**Prerequisites first.** `zsh`, `tmux`, `stow`, `git` and `curl` must come from your
-OS package manager, not Homebrew — they have to be findable before the shell
-environment loads:
-
-```sh
-sudo apt install zsh tmux stow git curl   # Debian/Ubuntu
-brew install zsh tmux stow git curl       # macOS
-chsh -s "$(which zsh)"
-```
-
-Then:
+Clone to `~/dotfiles` specifically — `.zshrc` sets `DOTFILES="$HOME/dotfiles"`, and
+the `dot`, `dots` and `dotsync` helpers resolve against it.
 
 ```sh
 git clone <this-repo> ~/dotfiles
 cd ~/dotfiles
-make stow     # symlink every package into $HOME
-make tools    # fetch the CLI tools the configs expect
+make prereqs   # zsh, tmux, stow, git, curl
+make stow      # symlink every package into $HOME
+make tools     # fetch the CLI tools the configs expect
+chsh -s "$(command -v zsh)"
 exec zsh
 ```
+
+**`make prereqs`** installs only those five packages, because they have to be
+findable *before* the shell environment loads and so cannot come from anything this
+repo configures. On Linux that means apt rather than linuxbrew: `.zshenv` is what
+puts the Homebrew prefix on `$PATH`, so a brew-installed zsh cannot be the shell
+that sources `.zshenv`. On macOS, Homebrew *is* the right source — and in practice
+only `stow` is missing there, since zsh is the default shell and git and curl arrive
+with the Command Line Tools. It needs `sudo` for the package install on Linux and
+nothing else: no package repositories, no system settings, and it will not change
+your login shell — the `chsh` above is left for you to run deliberately.
+
+**`make stow`** only creates symlinks, and `make unstow` removes them again. If a
+real file is already in the way (likely on a machine you have used for a while),
+stow refuses rather than clobbering it — see Troubleshooting below. Preview with:
+
+```sh
+stow -nv nvim sheldon starship tmux wezterm yazi zsh
+```
+
+**`make tools`** runs `bootstrap/install-tools.sh`, which downloads prebuilt
+binaries for nvim, yazi, starship, sheldon, zoxide, direnv, bat, fd, eza, tpm, nvm
+and rustup into `~/.local`. Nothing outside `$HOME`, no package manager, no `sudo`.
+It is genuinely optional: `.zshrc` guards every tool behind `command -v`, so without
+it you get a working shell that simply skips those integrations.
+
+Language runtimes are not installed for you. `install-tools.sh` clones pyenv, goenv,
+rbenv and jenv, but choosing versions is left to you (`pyenv install 3.13`, etc.).
+
+### Updating later
+
+```sh
+cd ~/dotfiles && git pull
+stow -R nvim sheldon starship tmux wezterm yazi zsh
+```
+
+Use `stow -R` rather than `make stow` for updates: plain `stow` adds new links but
+will not clean up one whose file was renamed or removed upstream.
 
 `make stow` only creates symlinks, and `make unstow` removes them again — it writes
 nothing else. `make tools` runs `bootstrap/install-tools.sh`, which downloads
