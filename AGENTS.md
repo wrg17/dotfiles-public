@@ -38,9 +38,14 @@ starship/.config/starship.toml
 wezterm/.config/wezterm/wezterm.lua
 yazi/.config/yazi/*.toml
 nvim/.config/nvim/
-bootstrap/                            # install scripts — not a stow package
+bootstrap/install-tools.sh            # fetches CLI binaries into ~/.local
 test/                                 # bats suite — not a stow package
 ```
+
+`bootstrap/` holds exactly one script here. The private repo's platform bootstrap
+(system packages, apt repos, systemd units, desktop settings) is not published,
+because none of it is portable. Nothing in this repo writes outside `$HOME`, and
+changes proposed here should keep it that way.
 
 `stow <package>` from the repo root symlinks from `$HOME` into the package, so
 editing `~/.config/zsh/.zshrc` is editing `zsh/.config/zsh/.zshrc`. New config
@@ -86,14 +91,13 @@ wrapper misbehaves, add it to the guard rather than removing the auto-launch.
 
 ## Testing
 
-17 bats files, ~235 assertions, covering shell config, aliases, functions, stow
-integrity, shellcheck over every script, and actionlint over the workflow.
+12 bats files, 153 assertions, covering shell config, aliases, functions, the user
+scripts in `zsh/.local/bin`, config-file syntax, and actionlint over the workflow.
 
 ```sh
 make test                                   # canonical; CI runs this
 bash test/run.sh --no-cache test/*.bats     # force a full run
 bats -f "pattern" test/zsh.bats             # one file, filtered
-make test-linux                             # whole suite in the Ubuntu CI image
 ```
 
 Two things will mislead you:
@@ -135,8 +139,9 @@ git rm --cached <pkg>/.config/foo && rm <pkg>/.config/foo
 find ~ -maxdepth 3 -xtype l          # must print nothing pointing into the repo
 ```
 
-Use the Makefile's package filters rather than `stow */` — `bootstrap/` and `test/`
-are not stow packages.
+Use `make stow` rather than `stow */` — `bootstrap/` and `test/` are not stow
+packages. The package list lives in the Makefile's `PACKAGES` variable; a new
+package has to be added there.
 
 ## Conventions
 
@@ -184,7 +189,7 @@ surrounding code unless asked.
 Diagnose before fixing. `which <tool>`, `echo $PATH`, reading the file, and
 `git status` are almost always the right first step. Speculative fixes are worse
 than confirmed ones — and in a repo this full of indirection, a plausible hypothesis
-is often wrong. Reproduce first, ideally in `make test-linux`.
+is often wrong. Reproduce first.
 
 Explain trade-offs when proposing a tool or pattern, not just the recommendation.
 

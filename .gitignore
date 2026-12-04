@@ -1,69 +1,31 @@
-# `*.local` is for machine-local overrides (.zshrc.local, private-patterns.local),
-# but it also matches the XDG `.local` directory inside every stow package, so
-# each package that ships one has to be re-included by hand. Forgetting this is
-# silent: `git add` skips the files without a word and the worktree still works,
-# so the package only breaks on a fresh clone. test/backup.bats guards it.
+# Keep the history and compdump patterns below. The publish step that produces
+# this repo also filters them, and that redundancy is deliberate: this file is
+# the backstop if that filter is ever dropped, and .zsh_history holds every
+# command ever run.
+
+# `*.local` is for machine-local overrides (.zshrc.local), but it also matches
+# the XDG `.local` directory inside a stow package, so a package shipping one
+# has to be re-included by hand. Forgetting this is silent: `git add` skips the
+# files without a word and the worktree still works, so the package only breaks
+# on a fresh clone.
 *.local
 !zsh/.local/
-!backup/.local/
-*.secret
-.env
 
-# Borg passphrase. It is configured to live under ~/.local/state (see
-# backup/.config/borg/env for why), so it should never appear here at all —
-# this is the backstop for a misconfigured BORG_PASSPHRASE_FILE, since
-# ~/.config/borg is a stow symlink straight into this repo.
-backup/.config/borg/passphrase
-**/borg/passphrase
-
-# borg's own runtime state. ~/.config/borg is a stow symlink into this repo, so
-# any borg invocation that runs without BORG_BASE_DIR set writes its per-repo
-# security records straight into the worktree — which is how a pile of records
-# for /tmp test repos got committed. Our scripts all set BORG_BASE_DIR; this is
-# the backstop for a borg run by hand.
-backup/.config/borg/security/
-backup/.config/borg/cache/
-backup/.config/borg/keys/
+# Regenerable zsh state
 **/.zcompdump*
 **/*.zwc
-yazi/.config/yazi/plugins/
-tmux/.config/tmux/plugins/
 zsh/.config/zsh/.zsh_history
 
-# KDE files that rewrite themselves every session — not portable, let KDE own
-# them locally. Settings worth carrying live in bootstrap/kde-settings.sh.
-#
-# Comments MUST be on their own line. `#` only starts a comment at the start of
-# a line, so `path  # why` is one literal pattern containing spaces and a hash,
-# which matches nothing. Five entries here were written that way and silently
-# protected nothing; it went unnoticed because each file also lives outside the
-# repo, so there was never an untracked copy for the broken pattern to miss.
-# test/stow.bats asserts every pattern in this block actually matches.
-linux/.config/konsolerc
-linux/.config/dolphinrc
-linux/.config/kglobalshortcutsrc
+# Plugin downloads -- declared in plugins.toml / tmux.conf, fetched on demand
+yazi/.config/yazi/plugins/
+tmux/.config/tmux/plugins/
 
-# [DirSelect Dialog] geometry + 20 lines of [KFileDialog Settings] sort order
-linux/.config/kdeglobals
+# Test run markers (test/run.sh caches by content hash)
+.cache/
 
-# monitor UUIDs + geo-coords, gained a section every session
-linux/.config/kwinrc
-
-# 1047 lines, 143 of them "[$d]" default markers
-linux/.config/khotkeysrc
-
-# only a [$Version] migration stamp, no settings
-linux/.config/kwinrulesrc
-
-# only a [$Version] migration stamp, no settings
-linux/.config/kxkbrc
-
-# [$Version] + a stale lastSaveLocation path
-linux/.config/spectaclerc
-
+# Editor and agent scratch
 .idea
 .claude/
-.cache/
 
 # nvim build artifacts (from install-tools.sh download)
 nvim-macos-x86_64.tar.gz

@@ -70,7 +70,18 @@ deps_for() {
 }
 
 # Hash a sorted, deduped list of file contents under the given roots.
-# Walks directories; silently skips missing paths.
+# Walks directories; silently skips anything that is not a regular file.
+#
+# Regular files only, not merely existing ones: `git hash-object` has to read
+# what it is given, so a device node, fifo or socket in the tree aborts the
+# whole run with a fatal error and takes `make test` down with it.
+#
+# This is not hypothetical. Claude Code's Bash sandbox masks project-local
+# config by bind-mounting /dev/null over it, and in a repo that has no such
+# files bubblewrap *creates* them as mount points — so the working tree grows
+# a dozen untracked character devices named .bashrc, .gitconfig, .gitmodules
+# and so on. They are invisible outside the sandbox, which makes a `make test`
+# that only fails under the agent a thoroughly confusing thing to debug.
 hash_paths() {
   local p
   (
@@ -78,7 +89,7 @@ hash_paths() {
     for p in "$@"; do
       if [ -d "$p" ]; then
         find "$p" -type f
-      elif [ -e "$p" ]; then
+      elif [ -f "$p" ]; then
         echo "$p"
       fi
     done | LC_ALL=C sort -u | git hash-object --stdin-paths
@@ -92,7 +103,7 @@ hash_all() {
       git ls-files
       git ls-files --others --exclude-standard
     } | LC_ALL=C sort -u | while IFS= read -r p; do
-      [ -e "$p" ] && printf '%s\n' "$p"
+      [ -f "$p" ] && printf '%s\n' "$p"
     done | git hash-object --stdin-paths
   ) | _sha256
 }

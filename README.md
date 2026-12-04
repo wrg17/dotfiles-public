@@ -16,29 +16,43 @@ Personal configuration managed with [GNU Stow](https://www.gnu.org/software/stow
 
 ## Install
 
+**Prerequisites first.** `zsh`, `tmux`, `stow`, `git` and `curl` must come from your
+OS package manager, not Homebrew — they have to be findable before the shell
+environment loads:
+
+```sh
+sudo apt install zsh tmux stow git curl   # Debian/Ubuntu
+brew install zsh tmux stow git curl       # macOS
+chsh -s "$(which zsh)"
+```
+
+Then:
+
 ```sh
 git clone <this-repo> ~/dotfiles
 cd ~/dotfiles
-make install-mac      # macOS (Intel or Apple Silicon)
-make install-linux    # Debian/Ubuntu
+make stow     # symlink every package into $HOME
+make tools    # fetch the CLI tools the configs expect
 exec zsh
 ```
 
-`make install-*` runs the matching `bootstrap/` script — system packages, Homebrew,
-language version managers and CLI tools — then stows every package.
+`make stow` only creates symlinks, and `make unstow` removes them again — it writes
+nothing else. `make tools` runs `bootstrap/install-tools.sh`, which downloads
+prebuilt binaries for nvim, yazi, starship, sheldon, zoxide, direnv, bat, fd, eza,
+tpm, nvm and rustup into `~/.local`. Nothing outside `$HOME`, no package manager,
+no `sudo`.
+
+Language runtimes are not installed for you. `install-tools.sh` clones pyenv, goenv,
+rbenv and jenv, but choosing versions is left to you (`pyenv install 3.13`, etc.).
 
 **macOS note.** Homebrew does not add itself to the PATH of the shell that installs
 it. On Apple Silicon it lands in `/opt/homebrew/bin`, which is not on the default
 PATH, so run `eval "$(/opt/homebrew/bin/brew shellenv)"` before continuing. On Intel
 it lands in `/usr/local/bin`, already on the default PATH.
 
-**Linux prerequisite.** `zsh`, `tmux`, `stow`, `git` and `curl` must come from apt,
-not Homebrew — they have to be findable before the shell environment loads:
-
-```sh
-sudo apt install zsh tmux stow git curl
-chsh -s "$(which zsh)"
-```
+**This is the published subset of a larger private repo.** The host-specific half —
+system package lists, apt repo setup, systemd units, backup jobs, desktop settings —
+is deliberately not here. Nothing in this repo modifies anything outside `$HOME`.
 
 **Plugins** are declared in `sheldon/.config/sheldon/plugins.toml` and installed by
 [sheldon](https://github.com/rossmacarthur/sheldon) via `bootstrap/install-tools.sh`.
@@ -47,8 +61,7 @@ Nothing to clone by hand.
 ### Tests
 
 ```sh
-make test          # bats suite, shellcheck, actionlint
-make test-linux    # same, inside an Ubuntu container
+make test          # bats suite + actionlint
 ```
 
 Results are cached per file, so a run printing no tests means nothing changed since
