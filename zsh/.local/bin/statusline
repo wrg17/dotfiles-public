@@ -1,0 +1,248 @@
+#!/usr/bin/env bash
+# Claude Code status line. Two rows, built from the JSON session data Claude
+# Code writes to this script's stdin:
+#
+#   ~/dotfiles  master +2 ~1 ^1  PR #42 ok
+#   Opus 5 .high  bar 380k/1M  $1.24  12m
+#
+# Row one is where you are, row two is what the session is spending. Every input
+# field, and which ones can be absent, is documented at
+# https://code.claude.com/docs/en/statusline.
+#
+# This lives in the zsh package rather than in the private ai-tools repo so a
+# machine that cannot clone that repo — a work machine — still gets it from the
+# public dotfiles. Each machine opts in by pointing statusLine at the stowed
+# path in its own ~/.claude/settings.json:
+#
+#   "statusLine": { "type": "command", "command": "~/.local/bin/statusline" }
+#
+# Needs jq and git. Without jq it prints one honest line instead of an empty
+# bar; without git the branch segment is simply absent.
+set -euo pipefail
+
+# jq picks its decimal separator from the locale and printf '%.2f' reads one
+# back, so pin both rather than risk "$1,24" in a European locale.
+export LC_ALL=C
+
+# Field separator for the single jq call below. Deliberately not whitespace:
+# `read` collapses runs of IFS whitespace, which would shift every field after
+# an absent one.
+US=$'\x1f'
+
+BOLD='\033[1m'
+DIM='\033[90m'
+RED='\033[31m'
+GREEN='\033[32m'
+YELLOW='\033[33m'
+BLUE='\033[34m'
+MAGENTA='\033[35m'
+CYAN='\033[36m'
+OFF='\033[0m'
+
+# Claude Code shows whatever this prints, so a missing dependency must still
+# produce one honest line instead of an empty bar.
+if ! command -v jq >/dev/null 2>&1; then
+  printf 'statusline: jq not found on PATH\n'
+  exit 0
+fi
+
+# ── Input ───────────────────────────────────────────────────────────────────
+# One jq call for every field, in a fixed order. Each expression yields a
+# string: `// ""` for the fields the docs list as absent or null, and an
+# explicit test for booleans, which `//` would swallow when false.
+IFS="$US" read -r DIR WORKTREE MODEL EFFORT FAST STYLE PCT USED WINDOW COST \
+  DURATION PR_NUM PR_STATE PR_KIND ADDED < <(
+  jq -r --arg us "$US" '
+    [ (.workspace.current_dir // .cwd // ""),
+      (.workspace.git_worktree // .worktree.name // ""),
+      (.model.display_name // "?"),
+      (.effort.level // ""),
+      (if .fast_mode then "1" else "" end),
+      (.output_style.name // ""),
+      ((.context_window.used_percentage // 0) | floor | tostring),
+      ((.context_window.total_input_tokens // 0) | floor | tostring),
+      ((.context_window.context_window_size // 200000) | floor | tostring),
+      ((.cost.total_cost_usd // 0) | tostring),
+      ((.cost.total_duration_ms // 0) | floor | tostring),
+      (.pr.number // "" | tostring),
+      (.pr.review_state // ""),
+      (.pr.kind // ""),
+      ((.workspace.added_dirs // [])
+        | map(rtrimstr("/") | split("/") | last) | join(","))
+    ] | join($us)
+  '
+)
+
+# ── Formatting ──────────────────────────────────────────────────────────────
+
+# Join non-empty segments with a double space and interpret the colour escapes.
+row() {
+  local out="" seg
+  for seg in "$@"; do
+    [ -n "$seg" ] || continue
+    if [ -z "$out" ]; then out="$seg"; else out="$out  $seg"; fi
+  done
+  [ -n "$out" ] || return 0
+  printf '%b\n' "$out"
+}
+
+# $HOME as ~, and the middle elided once the path would crowd the row, keeping
+# the two outermost components at each end: ~/projects/.../nested/place. Claude
+# Code exports COLUMNS, but two rows this short never need it.
+short_path() {
+  local p="$1" leaf parent rest first second
+  case "$p" in
+    "$HOME") p='~' ;;
+    "$HOME"/*) p="~${p#"$HOME"}" ;;
+  esac
+  if [ "${#p}" -gt 34 ]; then
+    leaf="${p##*/}"
+    parent="${p%/*}"
+    parent="${parent##*/}"
+    first="${p%%/*}"
+    rest="${p#*/}"
+    second="${rest%%/*}"
+    if [ "$second" = "$parent" ] || [ "$second" = "$leaf" ]; then
+      # Too few components to elide anything: the path is just long.
+      p="$first/.../$leaf"
+    else
+      p="$first/$second/.../$parent/$leaf"
+    fi
+  fi
+  printf '%s' "$p"
+}
+
+# 380000 -> 380k, 1000000 -> 1M, 1500000 -> 1.5M
+humanize() {
+  local n="$1"
+  if [ "$n" -ge 1000000 ]; then
+    if [ $((n % 1000000)) -eq 0 ]; then
+      printf '%dM' $((n / 1000000))
+    else
+      printf '%d.%dM' $((n / 1000000)) $(((n % 1000000) / 100000))
+    fi
+  elif [ "$n" -ge 1000 ]; then
+    printf '%dk' $((n / 1000))
+  else
+    printf '%d' "$n"
+  fi
+}
+
+# 45000 -> 45s, 720000 -> 12m, 3900000 -> 1h05m
+elapsed() {
+  local s=$(($1 / 1000))
+  if [ "$s" -lt 60 ]; then
+    printf '%ds' "$s"
+  elif [ "$s" -lt 3600 ]; then
+    printf '%dm' $((s / 60))
+  else
+    printf '%dh%02dm' $((s / 3600)) $(((s % 3600) / 60))
+  fi
+}
+
+# Ten cells of context window, filled in proportion to the percentage used.
+bar() {
+  local pct="$1" width=10 filled empty fill pad
+  filled=$(((pct * width + 50) / 100))
+  [ "$filled" -gt "$width" ] && filled="$width"
+  [ "$filled" -lt 0 ] && filled=0
+  empty=$((width - filled))
+  printf -v fill '%*s' "$filled" ''
+  printf -v pad '%*s' "$empty" ''
+  printf '%s%s' "${fill// /▓}" "${pad// /░}"
+}
+
+# ── Row one: where you are ──────────────────────────────────────────────────
+
+# One `git status` call covers the branch, the ahead/behind counts and the
+# staged and unstaged tallies. --no-optional-locks keeps a status line that
+# runs on every message from fighting a real git command for the index lock.
+git_segment() {
+  local dir="$1" out head staged dirty ahead behind seg
+  [ -n "$dir" ] || return 0
+  out=$(git -C "$dir" --no-optional-locks status --porcelain=v2 --branch \
+    2>/dev/null | awk -v us="$US" '
+      $1 == "#" && $2 == "branch.head" { head = $3 }
+      $1 == "#" && $2 == "branch.ab" { ahead = $3 + 0; behind = -($4 + 0) }
+      # A changed entry is "1 XY ..." or, for a rename, "2 XY ...". X is the
+      # index against HEAD, Y the worktree against the index.
+      $1 == "1" || $1 == "2" {
+        if (substr($2, 1, 1) != ".") staged++
+        if (substr($2, 2, 1) != ".") dirty++
+      }
+      END {
+        if (head == "") exit 1
+        printf "%s%s%d%s%d%s%d%s%d", head, us, staged + 0, us, dirty + 0, \
+          us, ahead + 0, us, behind + 0
+      }
+    ') || return 0
+  IFS="$US" read -r head staged dirty ahead behind <<<"$out"
+  # porcelain=v2 reports a detached HEAD as the literal "(detached)".
+  if [ "$head" = "(detached)" ]; then
+    head=$(git -C "$dir" rev-parse --short HEAD 2>/dev/null || printf 'detached')
+  fi
+  seg="${MAGENTA}${head}${OFF}"
+  [ "$staged" -gt 0 ] && seg="$seg ${GREEN}+${staged}${OFF}"
+  [ "$dirty" -gt 0 ] && seg="$seg ${YELLOW}~${dirty}${OFF}"
+  [ "$ahead" -gt 0 ] && seg="$seg ${CYAN}↑${ahead}${OFF}"
+  [ "$behind" -gt 0 ] && seg="$seg ${CYAN}↓${behind}${OFF}"
+  printf '%s' "$seg"
+}
+
+# The open PR or GitLab merge request for this branch, with its review state.
+pr_segment() {
+  local num="$1" state="$2" kind="$3" seg
+  [ -n "$num" ] || return 0
+  if [ "$kind" = "mr" ]; then seg="MR !${num}"; else seg="PR #${num}"; fi
+  seg="${BLUE}${seg}${OFF}"
+  case "$state" in
+    approved) seg="$seg ${GREEN}✓${OFF}" ;;
+    changes_requested) seg="$seg ${RED}✗${OFF}" ;;
+    draft) seg="$seg ${DIM}draft${OFF}" ;;
+  esac
+  printf '%s' "$seg"
+}
+
+dir_seg=""
+[ -n "$DIR" ] && dir_seg="${BOLD}${CYAN}$(short_path "$DIR")${OFF}"
+git_seg=$(git_segment "$DIR")
+pr_seg=$(pr_segment "$PR_NUM" "$PR_STATE" "$PR_KIND")
+
+# State that is easy to forget you are in: a worktree, or directories attached
+# with --add-dir that widen what Claude can touch.
+wt_seg=""
+[ -n "$WORKTREE" ] && wt_seg="${MAGENTA}wt:${WORKTREE}${OFF}"
+added_seg=""
+[ -n "$ADDED" ] && added_seg="${DIM}+${ADDED}${OFF}"
+
+row "$dir_seg" "$git_seg" "$wt_seg" "$added_seg" "$pr_seg"
+
+# ── Row two: what the session is spending ───────────────────────────────────
+
+model_seg="${BOLD}${MODEL}${OFF}"
+[ -n "$EFFORT" ] && model_seg="$model_seg ${DIM}.${EFFORT}${OFF}"
+[ -n "$FAST" ] && model_seg="$model_seg ${YELLOW}fast${OFF}"
+
+if [ "$PCT" -ge 85 ]; then
+  pct_colour="$RED"
+elif [ "$PCT" -ge 60 ]; then
+  pct_colour="$YELLOW"
+else
+  pct_colour="$GREEN"
+fi
+# The bar carries the proportion and the token counts carry the magnitude, so
+# the percentage they both restate is left off.
+ctx_seg="${pct_colour}$(bar "$PCT")${OFF}"
+ctx_seg="$ctx_seg ${DIM}$(humanize "$USED")/$(humanize "$WINDOW")${OFF}"
+
+cost_seg="${DIM}$(printf '$%.2f' "$COST")${OFF}"
+time_seg="${DIM}$(elapsed "$DURATION")${OFF}"
+
+# An output style other than the default changes how Claude behaves, which is
+# worth seeing rather than rediscovering.
+style_seg=""
+if [ -n "$STYLE" ] && [ "$STYLE" != "default" ]; then
+  style_seg="${BLUE}style:${STYLE}${OFF}"
+fi
+
+row "$model_seg" "$ctx_seg" "$cost_seg" "$time_seg" "$style_seg"
