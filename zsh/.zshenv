@@ -27,17 +27,37 @@ export GOENV_ROOT="$XDG_DATA_HOME/goenv"
 export RBENV_ROOT="$XDG_DATA_HOME/rbenv"
 export NVM_DIR="$XDG_DATA_HOME/nvm"
 
-# Expose nvm's default node to non-interactive shells (zsh -c, automation).
+# Expose nvm's default node to non-interactive shells (zsh -c, automation), and
+# publish the directory as $_NVM_DEFAULT_BIN so .zshrc can place it in $path
+# deliberately instead of inheriting wherever this prepend happened to land.
 # Avoids sourcing nvm.sh — that's left lazy-loaded in .zshrc for ~500ms savings.
-# Follow alias chain: default -> lts/* -> lts/krypton -> v24.16.0
+# Follow alias chain: default -> lts/* -> lts/krypton -> v24.17.0
+#
+# `nvm alias` stores the target string verbatim, so the end of the chain is not
+# necessarily a directory name: `nvm alias default node` (what bootstrap runs)
+# leaves the literal "node", and a hand-set default can be "24.17.0" or "24"
+# with no leading v. Normalise the v, then glob for the newest install matching
+# what's left — an empty prefix meaning "newest of all", as `node` does to nvm.
+#
+# Always recompute: a value exported by a parent shell can name a version that
+# has since been uninstalled or a different NVM_DIR, and .zshrc would put that
+# dead directory on $path.
+unset _NVM_DEFAULT_BIN
 if [[ -d "$NVM_DIR/versions/node" ]]; then
   _nvm_ver="$(<"$NVM_DIR/alias/default" 2>/dev/null)"
   while [[ -n "$_nvm_ver" && -f "$NVM_DIR/alias/$_nvm_ver" ]]; do
     _nvm_ver="$(<"$NVM_DIR/alias/$_nvm_ver")"
   done
-  [[ -d "$NVM_DIR/versions/node/$_nvm_ver/bin" ]] && \
-    export PATH="$NVM_DIR/versions/node/$_nvm_ver/bin:$PATH"
-  unset _nvm_ver
+  _nvm_ver="${_nvm_ver#v}"
+  # Floating targets name no version at all — resolve them to the newest install
+  [[ "$_nvm_ver" == (node|stable|unstable|\*) ]] && _nvm_ver=''
+  # (/) dirs only, (N) empty if no match, (n) numeric sort so [-1] is highest
+  _nvm_bins=("$NVM_DIR"/versions/node/v${_nvm_ver}*/bin(/Nn))
+  if (( $#_nvm_bins )); then
+    export _NVM_DEFAULT_BIN="$_nvm_bins[-1]"
+    export PATH="$_NVM_DEFAULT_BIN:$PATH"
+  fi
+  unset _nvm_ver _nvm_bins
 fi
 
 export SOPS_AGE_KEY_FILE="${XDG_CONFIG_HOME}/sops/age/keys.txt"

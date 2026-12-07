@@ -5,6 +5,9 @@
 
 # ----------------------------------------------------------------------------
 # PATH (auto-deduped)
+# $_NVM_DEFAULT_BIN is resolved in .zshenv from nvm's default alias without
+# sourcing nvm.sh. It is unset when nothing resolves, and an unquoted empty
+# parameter contributes no word to an array, so the entry simply drops out.
 # ----------------------------------------------------------------------------
 typeset -U path PATH
 
@@ -22,6 +25,7 @@ path=(
   $HOME/.local/bin
   $CARGO_HOME/bin
   $GOBIN
+  $_NVM_DEFAULT_BIN
   $path
 )
 

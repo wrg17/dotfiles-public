@@ -181,6 +181,73 @@ RCEOF
   [[ "$output" == *"nvm/versions/node"* ]]
 }
 
+# `nvm alias` writes its target verbatim, so alias/default holds whatever was
+# typed: a v-prefixed version, a bare one, a partial one, or a floating name
+# like `node` (which bootstrap's `nvm alias default node` leaves behind).
+# Build a fake NVM_DIR per form and check .zshenv resolves the same bin dir.
+_nvm_default_bin() {
+  local default="$1"
+  local data="$BATS_TMPDIR/data"
+  rm -rf "$data/nvm"
+  mkdir -p "$data/nvm/versions/node/v18.20.8/bin" \
+           "$data/nvm/versions/node/v24.17.0/bin" \
+           "$data/nvm/alias/lts"
+  printf '%s\n' "$default" > "$data/nvm/alias/default"
+  printf 'lts/krypton\n' > "$data/nvm/alias/lts/*"
+  printf 'v24.17.0\n'    > "$data/nvm/alias/lts/krypton"
+  env XDG_DATA_HOME="$data" XDG_CACHE_HOME="$CACHE_DIR" \
+    zsh -c "source '${ZSHENV}'; printf '%s' \"\$_NVM_DEFAULT_BIN\""
+}
+
+@test "zshenv: resolves nvm default alias written with a leading v" {
+  run _nvm_default_bin 'v24.17.0'
+  [ "$status" -eq 0 ]
+  [[ "$output" == */nvm/versions/node/v24.17.0/bin ]]
+}
+
+@test "zshenv: resolves nvm default alias written without a leading v" {
+  run _nvm_default_bin '24.17.0'
+  [ "$status" -eq 0 ]
+  [[ "$output" == */nvm/versions/node/v24.17.0/bin ]]
+}
+
+@test "zshenv: resolves a partial nvm default alias to that major" {
+  run _nvm_default_bin '18'
+  [ "$status" -eq 0 ]
+  [[ "$output" == */nvm/versions/node/v18.20.8/bin ]]
+}
+
+@test "zshenv: resolves a floating nvm default alias to the newest install" {
+  run _nvm_default_bin 'node'
+  [ "$status" -eq 0 ]
+  [[ "$output" == */nvm/versions/node/v24.17.0/bin ]]
+}
+
+@test "zshenv: follows the nvm lts alias chain" {
+  run _nvm_default_bin 'lts/*'
+  [ "$status" -eq 0 ]
+  [[ "$output" == */nvm/versions/node/v24.17.0/bin ]]
+}
+
+@test "zshenv: leaves _NVM_DEFAULT_BIN unset when the default resolves to nothing" {
+  run _nvm_default_bin 'v10.0.0'
+  [ "$status" -eq 0 ]
+  [[ -z "$output" ]]
+}
+
+@test "zshrc: nvm's default bin is on path, with no empty entry" {
+  local nvm_dir="${NVM_DIR:-$HOME/.local/share/nvm}"
+  [[ -d "$nvm_dir/versions/node" ]] || skip "no nvm versions installed"
+  [[ -f "$nvm_dir/alias/default" ]] || skip "no nvm default alias set"
+  run _zsh 'print -r -- "nvm=${path[(r)*nvm/versions/node*]:-none}"; print -r -- "PATH=$PATH"'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"nvm=/"*"/nvm/versions/node/"*"/bin"* ]]
+  # An empty $path element means "." — an unresolved $_NVM_DEFAULT_BIN must drop
+  # out of the array entirely rather than leave one behind.
+  [[ "$output" != *"::"* ]]
+  [[ "$output" != *"PATH=:"* ]]
+}
+
 @test "zshenv: RBENV_ROOT is inside XDG_DATA_HOME" {
   run _zshenv 'printf "%s" "$RBENV_ROOT"'
   [ "$status" -eq 0 ]
