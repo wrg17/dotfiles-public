@@ -111,8 +111,11 @@ unset _brew_cache brew_path
 
 # ----------------------------------------------------------------------------
 # JETBRAINS TOOLBOX SHELL SCRIPTS
-# Adds the Toolbox-managed `idea`, `pycharm`, `webstorm`, etc. CLI launchers
-# to PATH if Toolbox is installed.
+# Adds whichever Toolbox-managed CLI launchers exist to PATH. Toolbox writes one
+# script per installed product, so the set is whatever is installed and nothing
+# more — this machine has clion, datagrip, goland, pycharm, rustrover and
+# webstorm, and notably no `idea`, which an earlier version of this comment
+# promised. Do not assume a particular launcher is on PATH because this ran.
 # ----------------------------------------------------------------------------
 for tbx_scripts in \
     "$HOME/Library/Application Support/JetBrains/Toolbox/scripts" \

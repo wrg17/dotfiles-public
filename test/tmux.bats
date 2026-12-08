@@ -115,6 +115,36 @@ _tmux() {
   infocmp "$term" >/dev/null 2>&1
 }
 
+@test "tmux: OSC 8 hyperlinks are advertised to the outer terminal" {
+  command -v tmux >/dev/null || skip "tmux not installed"
+  command -v script >/dev/null || skip "script(1) not available"
+
+  # Asserting on `show-options -g terminal-features` would be worthless here:
+  # tmux accepts unknown feature names without any complaint, so `hyperlnks`
+  # would read back just as happily as `hyperlinks` and tmux would go on
+  # stripping every OSC 8 sequence. The only thing that proves the feature took
+  # is what a real attached client reports in #{client_termfeatures} — which
+  # also means this needs an actual client, not the detached setup_file one.
+  local sock="$TMUX_SOCK-hl"
+  tmux -L "$sock" -f "$TMUX_CONF" new-session -d -s hl 2>/dev/null || skip "could not start tmux"
+
+  TERM=xterm-256color script -qec "tmux -L $sock attach -t hl" /dev/null >/dev/null 2>&1 &
+  local client_pid=$!
+
+  local feats="" i
+  for i in $(seq 1 20); do
+    sleep 0.25
+    feats=$(tmux -L "$sock" display-message -p '#{client_termfeatures}' 2>/dev/null) || feats=""
+    [[ -n "$feats" ]] && break
+  done
+
+  tmux -L "$sock" kill-server 2>/dev/null || true
+  kill "$client_pid" 2>/dev/null || true
+
+  [[ -n "$feats" ]] || skip "no tmux client attached (no pty available)"
+  [[ "$feats" == *"hyperlinks"* ]] || { echo "client_termfeatures=$feats"; return 1; }
+}
+
 @test "tmux: TPM-installed plugins are bound (resurrect save key registered)" {
   command -v tmux >/dev/null || skip "tmux not installed"
   # resurrect binds prefix+Ctrl-s for save; presence of that binding
