@@ -13,6 +13,11 @@ Personal configuration managed with [GNU Stow](https://www.gnu.org/software/stow
 | `starship` | Cross-shell prompt — git, python, node, docker segments |
 | `wezterm` | Terminal emulator — FiraCode font, Tokyo Night, auto-attaches tmux |
 | `yazi` | Terminal file manager — git status, syntax highlighting, image previews |
+| `claude` | Claude Code skills — `harness`, for work that outlasts one session |
+
+`claude` is stowed with `--no-folding` by `make stow`, so `~/.claude` stays a
+real directory. Claude Code keeps credentials and session history there, and a
+folded symlink would put them inside this worktree.
 
 ## Install
 

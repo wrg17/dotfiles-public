@@ -23,9 +23,12 @@ tmux/.config/tmux/plugins/
 # Test run markers (test/run.sh caches by content hash)
 .cache/
 
-# Editor and agent scratch
+# Editor and agent scratch. The `claude` package ships a .claude directory of
+# its own, so it is re-included by hand -- without this a fresh clone of the
+# published repo gets the package directory and none of its contents.
 .idea
 .claude/
+!claude/.claude/
 
 # nvim build artifacts (from install-tools.sh download)
 nvim-macos-x86_64.tar.gz
