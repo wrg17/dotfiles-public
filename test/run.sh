@@ -61,6 +61,19 @@ deps_for() {
       rest="${stem#scripts-}"
       echo "zsh/.local/bin/$rest"
       ;;
+    backup|bootstrap)
+      # These two assert on the root Makefile's recipes as well as on their own
+      # package, so the Makefile belongs in their fingerprint. Without it, a
+      # Makefile edit leaves the marker valid and a pass recorded before that
+      # edit stands in for one that was never run -- which is exactly how a
+      # change to a Makefile recipe can break a test that keeps reporting SKIP.
+      # Suites with no package directory of their own need no entry: they
+      # already fall back to hashing every tracked file.
+      if [ -d "$REPO_ROOT/$stem" ]; then
+        echo "$stem"
+      fi
+      echo "Makefile"
+      ;;
     *)
       if [ -d "$REPO_ROOT/$stem" ]; then
         echo "$stem"
